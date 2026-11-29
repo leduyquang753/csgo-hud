@@ -115,6 +115,7 @@ void BombData::receiveBombData(JSON::dom::object &json) {
 			const auto &defuser = commonResources.players(defuserSteamId);
 			defuserFound = defuser.has_value();
 			defuserName = defuserFound ? defuser->name : L"?"s;
+			defusingWithKit = defuser->hasC4OrDefuseKit;
 		} else if (currentState == State::DEFUSED) {
 			bombTimeLeft = 0;
 		}

@@ -23,6 +23,7 @@ class BombData final {
 		std::uint64_t planterSteamId, defuserSteamId;
 		bool planterFound = false, defuserFound = false;
 		std::wstring planterName, defuserName;
+		bool defusingWithKit = false;
 		int bombTimeLeft, defuseTimeLeft, oldBombTimeLeft;
 
 		BombData(CommonResources &commonResources);

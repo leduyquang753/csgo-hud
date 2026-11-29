@@ -173,10 +173,22 @@ void TopBarComponent::MatchPointComponent::paint(const D2D1::Matrix3x2F &transfo
 	const D2D1_RECT_F bounds = {0, 0, parentSize.width, parentSize.height};
 	renderTarget.FillRectangle(bounds, backgroundBrush.get());
 	if (matchPoints == 1) {
-		textRenderer.draw(L"MATCH POINT"sv, bounds, textBrush);
+		textRenderer.draw(
+			hasMultipleMaps
+				? isSeriesPoint ? L"SERIES POINT"sv : L"MAP POINT"sv
+				: L"MATCH POINT"sv,
+			bounds, textBrush
+		);
 	} else {
 		const std::wstring numberString = std::to_wstring(matchPoints);
-		auto textLayout = textRenderer.prepareLayout(numberString + L" MATCH POINTS"s, bounds);
+		auto textLayout = textRenderer.prepareLayout(
+			numberString + (
+				hasMultipleMaps
+				? isSeriesPoint ? L" SERIES POINTS"s : L" MAP POINTS"s
+				: L" MATCH POINTS"s
+			),
+			bounds
+		);
 		textLayout->SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, {0, static_cast<UINT32>(numberString.size())});
 		textRenderer.drawPreparedLayout(textLayout, bounds, textBrush);
 	}

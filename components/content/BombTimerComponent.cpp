@@ -50,6 +50,7 @@ BombTimerComponent::BombTimerComponent(CommonResources &commonResources):
 	renderTarget.CreateSolidColorBrush(bombColor, bombPlantingBrush.put());
 	renderTarget.CreateSolidColorBrush(colors.ctPrimary, defuseNormalBrush.put());
 	renderTarget.CreateSolidColorBrush(colors.notEnoughTimeToDefuse, defuseNotEnoughTimeBrush.put());
+	renderTarget.CreateSolidColorBrush({0, 1, 0, 1}, defusedBrush.put());
 	renderTarget.CreateLayer(bombLayer.put());
 	renderTarget.CreateLayer(defuseLayer.put());
 
@@ -73,14 +74,15 @@ void BombTimerComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_SIZ
 	const auto &bomb = commonResources.bomb;
 	const auto currentState = bomb.bombState;
 	if (currentState != bombState) {
-		if (bombState == BombData::State::DEFUSING)
-			defuseTransition.transition(0);
+		if (bombState == BombData::State::DEFUSING) defuseTransition.transition(0);
 		bombState = currentState;
 		if (bombState == BombData::State::PLANTING || bombState == BombData::State::PLANTED) {
 			displayedBombState = bombState;
 			bombTransition.transition(1);
 		} else if (bombState == BombData::State::DEFUSING) {
 			defuseTransition.transition(1);
+		} else if (bombState == BombData::State::DEFUSED) {
+			displayedBombState = bombState;
 		} else if (bombState != BombData::State::DETONATING) {
 			bombTransition.transition(0);
 		}
@@ -132,7 +134,9 @@ void BombTimerComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_SIZ
 			),
 			bombInnerBottom + bombY
 		},
-		planting ? bombPlantingBrush.get() : bombPlantedBrush.get()
+		planting ? bombPlantingBrush.get()
+			: displayedBombState == BombData::State::DEFUSED ? defusedBrush.get()
+			: bombPlantedBrush.get()
 	);
 	textRenderer->draw(
 		Utils::formatTimeAmount(displayedBombTime, commonResources.configuration) + L" | "s + bomb.planterName,
@@ -152,6 +156,13 @@ void BombTimerComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_SIZ
 			},
 			defuseLayer.get()
 		);
+
+		if (bombState == BombData::State::DEFUSING) {
+			oldBombTime = displayedBombTime;
+			displayedBombTimeAfterDefuse = bomb.bombTimeLeft - bomb.defuseTimeLeft;
+			displayedBombTimeBeforeDefuse = displayedBombTimeAfterDefuse + (bomb.defusingWithKit ? 5000 : 10000);
+			if (displayedBombTimeAfterDefuse < 0) displayedBombTimeAfterDefuse = 0;
+		}
 		const float
 			defuseY = bombTransiting ? bombY : gaugeHeight * (defuseTransition.getValue() - 1),
 			defuseInnerTop = gaugeHeight + 4,
@@ -160,13 +171,17 @@ void BombTimerComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_SIZ
 			{outerLeft, gaugeHeight + defuseY, outerRight, gaugeHeight*2 + defuseY}, gaugeOuterBrush.get()
 		);
 		renderTarget.FillRectangle(
-			{innerLeft, defuseInnerTop + defuseY, innerRight, defuseInnerBottom + defuseY},
+			{
+				innerLeft + innerWidth * displayedBombTimeAfterDefuse / totalBombTime,
+				defuseInnerTop + defuseY,
+				innerLeft + innerWidth * displayedBombTimeBeforeDefuse / totalBombTime,
+				defuseInnerBottom + defuseY
+			},
 			gaugeInnerPlantedBrush.get()
 		);
-		if (bombState == BombData::State::DEFUSING) oldBombTime = displayedBombTime;
 		if (bombState != BombData::State::DEFUSED) renderTarget.FillRectangle(
 			{
-				innerLeft + innerWidth * std::max(0, bomb.bombTimeLeft - bomb.defuseTimeLeft) / totalBombTime,
+				innerLeft + innerWidth * displayedBombTimeAfterDefuse / totalBombTime,
 				defuseInnerTop + defuseY,
 				innerLeft + innerWidth * oldBombTime / totalBombTime,
 				defuseInnerBottom + defuseY

@@ -71,6 +71,7 @@ class TopBarComponent final: public Component {
 				const TransitionedValue &transition;
 				// 0 if it's not this team's match point.
 				int matchPoints;
+				bool hasMultipleMaps = false, isSeriesPoint = false;
 
 				MatchPointComponent(
 					CommonResources &commonResources,
@@ -118,12 +119,18 @@ class TopBarComponent final: public Component {
 		TransitionedValue winLoseTransition, matchPointTransition, timeoutTransition;
 		bool winLoseShown = false, matchPointShown = false, timeoutShown = false;
 
-		int ctScore = 0, tScore = 0, ctTimeouts = 0, tTimeouts = 0;
+		int
+			ctScore = 0, tScore = 0,
+			ctLossBonusLevel = 0, tLossBonusLevel = 0,
+			liveCtLossBonusLevel = 0, liveTLossBonusLevel = 0,
+			ctTimeouts = 0, tTimeouts = 0,
+			ctMapWins = 0, tMapWins = 0,
+			mapsToWinSeries = 1;
 
 		bool ctToTheLeft = true, justSwappedSides = false;
 
 		void receiveMapData(JSON::dom::object &json);
-		void updateCtSide(bool toTheLeft);
+		void updateCtSide();
 	public:
 		TopBarComponent(CommonResources &commonResources);
 		void paint(const D2D1::Matrix3x2F &transform, const D2D1_SIZE_F &parentSize) override;

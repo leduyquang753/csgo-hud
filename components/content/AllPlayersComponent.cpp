@@ -195,7 +195,7 @@ void AllPlayersComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_SI
 		statsTransition.transition(statsOn ? 1.f : 0.f, statsOn ? 0 : 1);
 	}
 
-	const bool leftTeam = players[firstPlayerIndex]->team;
+	const bool leftTeam = commonResources.rounds.isCtToTheLeft();
 	const int activeSlot = players.getActivePlayerIndex();
 	int leftSideSlot = 0, rightSideSlot = 5;
 	for (int i = 0; i != 10; ++i) {

@@ -71,7 +71,7 @@ void TeamBuyComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_SIZE_
 	const auto &players = commonResources.players;
 	const int firstPlayerIndex = players.getFirstPlayerIndex();
 	if (firstPlayerIndex == -1) return;
-	const bool leftTeam = players[firstPlayerIndex]->team;
+	const bool leftTeam = commonResources.rounds.isCtToTheLeft();
 
 	auto &renderTarget = *commonResources.renderTarget;
 	renderTarget.SetTransform(transform);

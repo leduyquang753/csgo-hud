@@ -63,7 +63,7 @@ void RoundHistoryComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_
 
 	const int firstPlayerIndex = commonResources.players.getFirstPlayerIndex();
 	if (firstPlayerIndex == -1) return;
-	const bool leftTeam = commonResources.players[firstPlayerIndex]->team;
+	const bool leftTeam = commonResources.rounds.isCtToTheLeft();
 
 	auto &renderTarget = *commonResources.renderTarget;
 	renderTarget.SetTransform(transform);
@@ -161,9 +161,8 @@ void RoundHistoryComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_
 			std::to_wstring(roundIndex + 1), {slotLeft, top, slotRight, top + TITLE_HEIGHT}, textBrush
 		);
 		const auto roundBrush = roundIndex + 1 == currentRound ? activeRoundBrush.get() : inactiveRoundBrush.get();
-		const int internalRoundIndex = roundIndex < 24 ? roundIndex : roundIndex - 24;
-		if (internalRoundIndex < rounds.size()) {
-			const auto &round = rounds[internalRoundIndex];
+		if (roundIndex < rounds.size()) {
+			const auto &round = rounds[roundIndex];
 			const bool leftTeamWon
 				= (round.first == leftTeam)
 				!= (roundIndex > 23 && (currentRound-25)%6 > 2 && (roundIndex-24)%6 < 3);

@@ -252,18 +252,24 @@ void TopBarComponent::receiveMapData(JSON::dom::object &json) {
 		? commonResources.configuration.defaultCtName
 		: Utils::widenString(value.value().get_string());
 	ctScore = static_cast<int>(ct["score"sv].value().get_int64());
+	liveCtLossBonusLevel = std::min(4, static_cast<int>(ct["consecutive_round_losses"sv].value().get_int64()));
 	ctTimeouts = static_cast<int>(ct["timeouts_remaining"sv].value().get_int64());
+	ctMapWins = static_cast<int>(ct["matches_won_this_series"sv].value().get_int64());
 	ctScoreDisplay->text = std::to_wstring(ctScore);
 	value = t["name"sv];
 	tNameDisplay->text = value.error()
 		? commonResources.configuration.defaultTName
 		: Utils::widenString(value.value().get_string());
 	tScore = static_cast<int>(t["score"sv].value().get_int64());
+	liveTLossBonusLevel = std::min(4, static_cast<int>(t["consecutive_round_losses"sv].value().get_int64()));
 	tTimeouts = static_cast<int>(t["timeouts_remaining"sv].value().get_int64());
+	tMapWins = static_cast<int>(t["matches_won_this_series"sv].value().get_int64());
 	tScoreDisplay->text = std::to_wstring(tScore);
+	mapsToWinSeries = static_cast<int>(json["num_matches_to_win_series"sv].value().get_int64());
 }
 
-void TopBarComponent::updateCtSide(const bool toTheLeft) {
+void TopBarComponent::updateCtSide() {
+	const bool toTheLeft = commonResources.rounds.isCtToTheLeft();
 	if (ctToTheLeft == toTheLeft) return;
 	ctToTheLeft = toTheLeft;
 	std::swap(leftNameDisplay->text, rightNameDisplay->text);
@@ -281,39 +287,21 @@ void TopBarComponent::updateCtSide(const bool toTheLeft) {
 }
 
 void TopBarComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_SIZE_F &parentSize) {
-
-	int firstPlayerIndex = commonResources.players.getFirstPlayerIndex();
-	if (firstPlayerIndex != -1) updateCtSide(commonResources.players[firstPlayerIndex]->team);
+	updateCtSide();
 	// (parentWidth:2 – 40 – 80 – 40) : 2.
 	*leftNameWidth = *rightNameWidth = parentSize.width/4 - 80;
 
-	auto computeGain = [](
+	auto computeGain = [this](
 		const bool team, const bool win, const int winningCondition, const RoundsData &roundsData
 	) -> std::pair<int, int> {
-		int oldLevel = 1, level = 1;
-		const auto &rounds = roundsData.getRounds();
-		const int currentRound = roundsData.getCurrentRound();
-		for (
-			int round
-				= currentRound < 13 ? 0
-				: currentRound < 25 ? 12
-				: currentRound - (currentRound - 25) % 3 - 25;
-			round != currentRound; ++round
-		) {
-			oldLevel = level;
-			if (rounds[round].first == team) {
-				if (level != 0) --level;
-			} else {
-				if (level != 4) ++level;
-			}
-		}
 		static const std::array<int, 4> WIN_MONEY_MAP = {3250, 3250, 3500, 3500};
+		const int lossBonusLevel = team ? ctLossBonusLevel : tLossBonusLevel;
 		return {
-			oldLevel,
+			lossBonusLevel,
 			win
 			? WIN_MONEY_MAP[winningCondition]
 				+ (!team && winningCondition == 0 && roundsData.bombIsPlanted() ? 300 : 0)
-			: 1400 + 500*oldLevel + (winningCondition == 3 ? 800 : 0)
+			: 1400 + 500 * lossBonusLevel + (winningCondition == 3 ? 800 : 0)
 		};
 	};
 	auto computeStreak = [](const bool team, const RoundsData &roundsData) {
@@ -336,10 +324,14 @@ void TopBarComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_SIZE_F
 	};
 
 	const auto &rounds = commonResources.rounds;
+	if (rounds.getCurrentPhase() != RoundsData::Phase::OVER) {
+		ctLossBonusLevel = liveCtLossBonusLevel;
+		tLossBonusLevel = liveTLossBonusLevel;
+	}
 	const int currentRound = rounds.getCurrentRound();
 	const bool currentWinLoseShown
 		= rounds.getCurrentPhase() == RoundsData::Phase::OVER
-		&& (currentRound > 24 ? currentRound - 24 : currentRound) == rounds.getRounds().size();
+		&& currentRound == rounds.getRounds().size();
 	if (currentWinLoseShown != winLoseShown) {
 		winLoseShown = currentWinLoseShown;
 		if (winLoseShown) {
@@ -395,14 +387,20 @@ void TopBarComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_SIZE_F
 				round = rounds.getCurrentRound(),
 				threshold = round > 24 ? 12 + (round - 19) / 6 * 3 : 12,
 				difference = std::abs(ctScore - tScore);
-			if (ctScore == threshold || tScore == threshold) {
-				if (ctToTheLeft == (ctScore == threshold)) {
-					leftMatchPointDisplay->matchPoints = difference;
-					rightMatchPointDisplay->matchPoints = 0;
-				} else {
-					leftMatchPointDisplay->matchPoints = 0;
-					rightMatchPointDisplay->matchPoints = difference;
-				}
+			const auto
+				ctDisplay = ctToTheLeft ? leftMatchPointDisplay : rightMatchPointDisplay,
+				tDisplay = ctToTheLeft ? rightMatchPointDisplay : leftMatchPointDisplay;
+			if (ctScore == threshold) {
+				ctDisplay->matchPoints = difference;
+				ctDisplay->hasMultipleMaps = mapsToWinSeries > 1;
+				ctDisplay->isSeriesPoint = ctMapWins == mapsToWinSeries - 1;
+				tDisplay->matchPoints = 0;
+				matchPointTransition.transition(1);
+			} else if (tScore == threshold) {
+				tDisplay->matchPoints = difference;
+				tDisplay->hasMultipleMaps = mapsToWinSeries > 1;
+				tDisplay->isSeriesPoint = tMapWins == mapsToWinSeries - 1;
+				ctDisplay->matchPoints = 0;
 				matchPointTransition.transition(1);
 			}
 		} else {
@@ -414,6 +412,24 @@ void TopBarComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_SIZE_F
 	justSwappedSides = false;
 
 	container->paint(transform, parentSize);
+
+	if (mapsToWinSeries > 1) {
+		auto &renderTarget = *commonResources.renderTarget;
+		renderTarget.SetTransform(transform);
+		const auto drawMaps = [this, &renderTarget](const bool isLeft, const bool team, const float startX) {
+			const int mapWins = team ? ctMapWins : tMapWins;
+			float x = startX;
+			for (int i = 1; i < mapsToWinSeries; ++i) {
+				renderTarget.FillRectangle(
+					{x, 4, x + 6, 24},
+					i <= mapWins ? textBrush.get() : backgroundBlackBrush.get()
+				);
+				x += isLeft ? 10 : -10;
+			}
+		};
+		drawMaps(true, ctToTheLeft, parentSize.width / 2 - 40 - *leftNameWidth + 4);
+		drawMaps(false, !ctToTheLeft, parentSize.width / 2 + 40 + *rightNameWidth - 10);
+	}
 }
 
 } // namespace CsgoHud

@@ -87,17 +87,13 @@ MinimapComponent::MinimapComponent(CommonResources &commonResources):
 }
 
 void MinimapComponent::advanceTime(const int timePassed) {
-	auto end = trails.end();
-	for (auto iterator = trails.begin(); iterator != end;) {
-		iterator->timeLeft -= timePassed;
-		if (iterator->timeLeft <= 0) {
-			--end;
-			*iterator = std::move(*end);
-		} else {
-			++iterator;
-		}
+	auto trailsEnd = trails.end();
+	for (auto iterator = trails.begin(); iterator != trailsEnd;) {
+		auto &trail = iterator->second;
+		trail.timeLeft -= timePassed;
+		if (trail.timeLeft <= 0) iterator = trails.erase(iterator);
+		else ++iterator;
 	}
-	trails.resize(end - trails.begin());
 
 	currentGrenadePositionMap.clear();
 	const auto &grenades = commonResources.grenades;
@@ -108,13 +104,25 @@ void MinimapComponent::advanceTime(const int timePassed) {
 			|| previousPositionIterator->second.y != grenade.position.y
 			|| previousPositionIterator->second.z != grenade.position.z
 		)) {
-			trails.push_back(Trail{
-				previousPositionIterator->second, grenade.position,
-				grenade.throwerFound
-					? grenade.throwerTeam ? ctColor : tColor
-					: neutralColor,
-				3000, 10000
-			});
+			const auto iterator = trails.find(id);
+			if (iterator == trails.end()) {
+				trails.emplace(id, Trail{
+					{previousPositionIterator->second, grenade.position},
+					grenade.throwerFound
+						? grenade.throwerTeam ? ctColor : tColor
+						: neutralColor,
+					3000, 8000,
+					grenade.throwerFound
+				});
+			} else {
+				auto &trail = iterator->second;
+				trail.points.push_back(grenade.position);
+				if (!trail.resolved && grenade.throwerFound) {
+					trail.color = grenade.throwerTeam ? ctColor : tColor;
+					trail.resolved = true;
+				}
+				trail.timeLeft = 8000;
+			}
 		}
 		currentGrenadePositionMap.emplace(id, grenade.position);
 	};
@@ -253,7 +261,7 @@ void MinimapComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_SIZE_
 			drawPlayerMarkerComponent(x, y, angle, outlineSize, whiteBrush);
 			drawPlayerMarkerComponent(x, y, angle, 0.f, brush);
 			drawPlayerEffect(x, y, angle, player.flashAmount, 0.6f, bounds, flashBrush);
-			drawPlayerEffect(x, y, angle, player.smokeAmount, 1, bounds, smokeBrush);
+			drawPlayerEffect(x, y, angle, player.smokeAmount, 0.6f, bounds, smokeBrush);
 			drawPlayerEffect(x, y, angle, player.fireAmount, 0.6f, bounds, fireBrush);
 			numberRenderer->draw(
 				std::to_wstring(
@@ -450,25 +458,58 @@ void MinimapComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_SIZE_
 		drawPlayerMarkerSet(activePlayerIndex, 2.f);
 
 	// Draw trails.
+	winrt::com_ptr<ID2D1SolidColorBrush> trailBrush;
+	renderTarget.CreateSolidColorBrush({}, trailBrush.put());
+	winrt::com_ptr<ID2D1PathGeometry> pathGeometry;
 	const float mapSeparationMiddleY = (map.levelSeparationTop + map.levelSeparationBottom) / 2.f;
-	for (const auto &trail : trails) {
-		const auto &start = trail.start, &end = trail.end;
-		float
-			startX = (start.x - map.leftCoordinate) / effectiveScale,
-			startY = (map.topCoordinate - start.y) / effectiveScale,
-			endX = (end.x - map.leftCoordinate) / effectiveScale,
-			endY = (map.topCoordinate - end.y) / effectiveScale;
-		if (map.hasLowerLevel && start.z < mapSeparationMiddleY) {
-			startX += map.lowerLevelOffsetX;
-			startY += map.lowerLevelOffsetY;
-			endX += map.lowerLevelOffsetX;
-			endY += map.lowerLevelOffsetY;
-		}
-		winrt::com_ptr<ID2D1SolidColorBrush> brush;
+	for (const auto &entry : trails) {
+		const auto &trail = entry.second;
 		D2D1_COLOR_F color = trail.color;
 		color.a *= std::min(trail.timeLeft, trail.fadeTime) / static_cast<float>(trail.fadeTime);
-		renderTarget.CreateSolidColorBrush(color, brush.put());
-		renderTarget.DrawLine({startX, startY}, {endX, endY}, brush.get(), 1.f, nullptr);
+		trailBrush->SetColor(color);
+		const auto &points = trail.points;
+		commonResources.d2dFactory->CreatePathGeometry(pathGeometry.put());
+		winrt::com_ptr<ID2D1GeometrySink> geometrySink;
+		bool isCurrentlyBelow = map.hasLowerLevel && points[0].z < mapSeparationMiddleY;
+		bool hasLine = false;
+		D2D1_POINT_2F lineStartPoint = {
+			(points[0].x - map.leftCoordinate) / effectiveScale + (isCurrentlyBelow ? lowerLevelOffsetX : 0.f),
+			(map.topCoordinate - points[0].y) / effectiveScale + (isCurrentlyBelow ? lowerLevelOffsetY : 0.f)
+		};
+		const std::size_t pointCount = points.size();
+		for (std::size_t i = 1; i < pointCount; ++i) {
+			const auto &point = points[i];
+			bool isNewPointBelow = map.hasLowerLevel && point.z < mapSeparationMiddleY;
+			if (isNewPointBelow == isCurrentlyBelow) {
+				if (!hasLine) {
+					pathGeometry->Open(geometrySink.put());
+					geometrySink->BeginFigure(lineStartPoint, D2D1_FIGURE_BEGIN_HOLLOW);
+					hasLine = true;
+				}
+				geometrySink->AddLine({
+					(point.x - map.leftCoordinate) / effectiveScale + (isCurrentlyBelow ? lowerLevelOffsetX : 0.f),
+					(map.topCoordinate - point.y) / effectiveScale + (isCurrentlyBelow ? lowerLevelOffsetY : 0.f)
+				});
+			} else {
+				if (hasLine) {
+					geometrySink->EndFigure(D2D1_FIGURE_END_OPEN);
+					geometrySink->Close();
+					renderTarget.DrawGeometry(pathGeometry.get(), trailBrush.get(), 1.f, nullptr);
+				}
+				isCurrentlyBelow = isNewPointBelow;
+				hasLine = false;
+				commonResources.d2dFactory->CreatePathGeometry(pathGeometry.put());
+				lineStartPoint = {
+					(point.x - map.leftCoordinate) / effectiveScale + (isCurrentlyBelow ? lowerLevelOffsetX : 0.f),
+					(map.topCoordinate - point.y) / effectiveScale + (isCurrentlyBelow ? lowerLevelOffsetY : 0.f)
+				};
+			}
+		}
+		if (hasLine) {
+			geometrySink->EndFigure(D2D1_FIGURE_END_OPEN);
+			geometrySink->Close();
+			renderTarget.DrawGeometry(pathGeometry.get(), trailBrush.get(), 1.f, nullptr);
+		}
 	}
 
 	// Draw thrown grenades.

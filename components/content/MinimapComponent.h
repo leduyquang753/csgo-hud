@@ -19,14 +19,15 @@ struct CommonResources;
 class MinimapComponent final: public Component {
 	private:
 		struct Trail {
-			D2D1_VECTOR_3F start, end;
+			std::vector<D2D1_VECTOR_3F> points;
 			D2D1_COLOR_F color;
 			int fadeTime, timeLeft;
+			bool resolved = false;
 		};
 
 		std::vector<int> flashTimes;
-		std::vector<Trail> trails;
 		std::unordered_map<unsigned long, D2D1_VECTOR_3F> previousGrenadePositionMap, currentGrenadePositionMap;
+		std::unordered_map<unsigned long, Trail> trails;
 		const CubicBezierMovementFunction explosionInnerAnimation, explosionOuterAnimation;
 
 		D2D1_COLOR_F

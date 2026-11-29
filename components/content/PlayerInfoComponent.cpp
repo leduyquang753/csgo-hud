@@ -271,7 +271,7 @@ void PlayerInfoComponent::paint(const D2D1::Matrix3x2F &transform, const D2D1_SI
 		if (player.hasC4OrDefuseKit) drawIcon(
 			player.team ? IconStorage::INDEX_DEFUSE_KIT : IconStorage::INDEX_C4,
 			rightSide ? parentSize.width - PADDING - 20 : PADDING + 20, smallIconY, scale * 3 / 4,
-			player.activeSlot == PlayerData::SLOT_C4, false, rightSide, false
+			player.team || player.activeSlot == PlayerData::SLOT_C4, false, rightSide, false
 		);
 	}
 	renderTarget.SetTransform(transform);

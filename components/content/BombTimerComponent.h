@@ -23,7 +23,7 @@ class BombTimerComponent final: public Component {
 			textBrush,
 			gaugeOuterBrush, gaugeInnerPlantingBrush, gaugeInnerPlantedBrush,
 			bombPlantedBrush, bombPlantingBrush,
-			defuseNormalBrush, defuseNotEnoughTimeBrush;
+			defuseNormalBrush, defuseNotEnoughTimeBrush, defusedBrush;
 		winrt::com_ptr<IDWriteTextFormat> textFormat;
 		std::optional<FixedWidthDigitTextRenderer> textRenderer;
 		winrt::com_ptr<ID2D1Layer> bombLayer, defuseLayer;
@@ -31,7 +31,7 @@ class BombTimerComponent final: public Component {
 		TransitionedValue bombTransition, defuseTransition;
 		// A "displayed bomb state" is needed for the fade out of the component.
 		BombData::State bombState = BombData::State::DROPPED, displayedBombState;
-		int oldBombTime;
+		int oldBombTime, displayedBombTimeBeforeDefuse, displayedBombTimeAfterDefuse;
 	public:
 		BombTimerComponent(CommonResources &commonResources);
 		void paint(const D2D1::Matrix3x2F &transform, const D2D1_SIZE_F &parentSize) override;

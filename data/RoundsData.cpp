@@ -118,4 +118,11 @@ bool RoundsData::bombIsPlanted() const {
 	return bombPlanted;
 }
 
+bool RoundsData::isCtToTheLeft() const {
+	const int round = getCurrentRound();
+	if (round < 25) return round < 13;
+	const int modulo = round % 12;
+	return modulo > 3 && modulo < 10;
+}
+
 } // namespace CsgoHud

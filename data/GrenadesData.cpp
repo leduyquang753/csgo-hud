@@ -134,25 +134,12 @@ void GrenadesData::receiveGrenadesData(JSON::dom::object &json) {
 						break;
 					case 'r'/*ag*/: {
 						auto &grenade = getGrenade(fragGrenades, id);
-						if (grenade.explodingTime == -1 && grenade.stillAlive) {
-							const auto newPosition
-								= Utils::parseVector(data["position"sv].value().get_string().value());
-							if (
-								(
-									newPosition.x == 0.f && newPosition.y == 0.f && newPosition.z == 0.f
-								) || (
-									// Backup as the game sometimes doesn't properly set the velocity to zero.
-									// This makes the detonation 1 frame late.
-									newPosition.x == grenade.position.x
-									&& newPosition.y == grenade.position.y
-									&& newPosition.z == grenade.position.z
-								)
-							) {
-								// Initially after being thrown, the velocity might be zero, so don't count that as the
-								// grenade detonating.
-								if (grenade.startedMovement) grenade.explodingTime = 0;
-								else grenade.startedMovement = true;
-							}
+						if (
+							grenade.explodingTime == -1 && grenade.stillAlive
+							&& parseTime(data["lifetime"sv].value().get_string().value()) > 1000
+						) {
+							const auto velocity = Utils::parseVector(data["velocity"sv].value().get_string().value());
+							if (velocity.x == 0.f && velocity.y == 0.f && velocity.z == 0.f) grenade.explodingTime = 0;
 						}
 						grenadeToResolve = &grenade;
 						break;

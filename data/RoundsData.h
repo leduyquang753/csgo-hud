@@ -33,6 +33,7 @@ class RoundsData final {
 		Phase getCurrentPhase() const;
 		bool isBeginningOfRound() const;
 		bool bombIsPlanted() const;
+		bool isCtToTheLeft() const;
 };
 
 } // namespace CsgoHud

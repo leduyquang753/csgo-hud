@@ -110,7 +110,10 @@ void AllPlayersData::receivePhaseData(JSON::dom::object &json) {
 	phase = currentPhase;
 	if (phase == "live"s) {
 		alreadyFreezeTime = false;
-	} else if (!alreadyFreezeTime && phase == "freezetime"s) {
+	} else if (
+		!alreadyFreezeTime
+		&& (phase == "freezetime"s || phase == "timeout_ct"s || phase == "timeout_t"s)
+	) {
 		alreadyFreezeTime = true;
 		for (auto &player : *currentPlayers) if (player) player->startingMoney = player->money;
 	}
